@@ -279,6 +279,9 @@ function home(){
   <div class="row" style="margin-top:auto"><button class="pri" onclick="startPractice('all')">Ôn tất cả ${qs.length} câu</button>
   <button onclick="startPractice('wrong')" ${wrong.length?'':'disabled'}>Ôn câu sai (${wrong.length})</button>
   <button onclick="startPractice('picked')" ${picked.length?'':'disabled'}>★ Ôn câu đã chọn (${picked.length})</button>
+  <button class="pri" onclick="startPractice('next')" ${todo().length?'':'disabled'}>⏭ Học ${Math.min(20,todo().length)} câu tiếp theo</button>
+  <button onclick="startPractice('done')" ${todo().length<qs.length?'':'disabled'}>📗 Câu đã học (${qs.length-todo().length}/${qs.length})</button>
+  ${todo().length<qs.length?`<a href="#" class="mut" onclick="if(confirm('Xoá tiến độ và học lại từ câu 1?')){store.set('learned_${bank}',[]);home()}return false">Học lại từ đầu</a>`:''}
   <button onclick="kwPage()">🔑 Học theo keyword đáp án</button>
   <button onclick="rulePage()">🧠 Học theo quy luật</button></div>
   ${picked.length?`<a href="#" class="mut" onclick="if(confirm('Bỏ chọn tất cả câu đã chọn?')){store.set('pick_${bank}',[]);home()}return false">Xoá danh sách câu đã chọn</a>`:'<div class="mut">Bấm “☆ Chọn câu” khi làm bài để thêm vào danh sách.</div>'}
@@ -326,8 +329,10 @@ function startPractice(kind){
   let qs=DATA[bank].map((q,i)=>i);
   if(kind=='wrong'){const w=store.get('wrong_'+bank)||[];qs=qs.filter(i=>w.includes(i))}
   if(kind=='picked'){const p=store.get('pick_'+bank)||[];qs=qs.filter(i=>p.includes(i))}
+  if(kind=='next')qs=todo().slice(0,20);
+  if(kind=='done'){const t=new Set(todo());qs=qs.filter(i=>!t.has(i))}
   if(!qs.length){home();return}
-  S=newSess('practice',kind=='wrong'?shuffle(qs):qs);S.picked=kind=='picked';draw();
+  S=newSess('practice',kind=='wrong'?shuffle(qs):qs);S.picked=kind=='picked';S.batch=kind=='next';draw();
 }
 function startExam(){
   const n=Math.max(1,Math.min(DATA[bank].length,+$('#nq').value||60));
@@ -356,6 +361,8 @@ function draw(){
   else right=`<button onclick="move(-1)" ${S.i?'':'disabled'}>← Trước</button><button class="pri big" onclick="move(1)" ${S.i<n-1?'':'disabled'}>Sau →</button>`;
   const hint=!ex&&!rev&&q.t!='match'?`<span class="mut">Phím <span class="kbd">A</span>–<span class="kbd">${q.o[q.o.length-1][0]}</span> · <span class="kbd">Enter</span></span>`:'';
 
+  if(S.batch&&S.order.every(i=>S.shown[i]))right=`${S.i<n-1?'<button onclick="move(1)">Sau →</button>':''}<button class="pri big" onclick="finishBatch()">✓ Đã học xong ${n} câu →</button>`;
+
   app.innerHTML=`<div class="sess ${S.nomap?'nomap':''}">
   <aside class="card map"><div class="mh"><span>▦ QUESTION MAP</span><button onclick="toggleMap()" title="Ẩn">‹</button></div>
    <div class="mp"><div class="row sp"><span class="l">PROGRESS</span><b>${prog}<span>/${n}</span></b></div><div class="prog"><i style="width:${prog/n*100}%"></i></div></div>
@@ -366,7 +373,7 @@ function draw(){
    <div class="mtop"><span class="pill">🗂 ${esc(FULL[bank]||bank)}</span>
     ${ex&&!S.done?`<span class="pill l">✓ ${prog} answered</span>`:`<span class="pill ok">✓ ${okN}</span><span class="pill bad">✗ ${badN}</span>`}
     ${q.t=='multi'?`<span class="pill tg">Chọn ${q.a.length} đáp án</span>`:''}${q.t=='match'?`<span class="pill tg">Chọn cho từng dòng</span>`:''}${q.d?`<span class="pill tg">${esc(q.d)}</span>`:''}
-    ${S.picked?'<button onclick="reshufflePicked()">🔀 Đảo đề</button>':''}${S.kw?`<button onclick="kwPage()">← Keyword</button><b>🔑 ${esc(S.kw)}</b>`:''}<span class="qn">Q${S.i+1} / ${n}</span><button onclick="togglePick(${idx})" title="Thêm/bỏ khỏi danh sách câu đã chọn">${(store.get('pick_'+bank)||[]).includes(idx)?'★ Đã chọn':'☆ Chọn câu'}</button><button class="x" onclick="exitSess()">✕ Thoát</button></div>
+    <button onclick="reshuffle()">🔀 Đảo đề</button>${S.batch?`<button class="pri" onclick="finishBatch()">✓ Đã học xong ${n} câu</button>`:''}${S.kw?`<button onclick="kwPage()">← Keyword</button><b>🔑 ${esc(S.kw)}</b>`:''}<span class="qn">Q${S.i+1} / ${n}</span><button onclick="togglePick(${idx})" title="Thêm/bỏ khỏi danh sách câu đã chọn">${(store.get('pick_'+bank)||[]).includes(idx)?'★ Đã chọn':'☆ Chọn câu'}</button><button class="x" onclick="exitSess()">✕ Thoát</button></div>
    <div class="mbody" id="qc">${S.hint?`<div class="mut" style="margin-bottom:8px"><button onclick="rulePage()">← Quy luật</button> <b>Câu gốc ${idx+1}</b>${S.hint[idx]?' · '+esc(S.hint[idx]):''}</div>`:''}${renderQ(q,r,rev)}${ex&&!S.done?'':`<div style="margin-top:12px"><button onclick="toggleTip(${idx})">💡 ${S.tip&&S.tip[idx]?'Ẩn mẹo':'Mẹo nhớ nhanh'}</button>${S.tip&&S.tip[idx]?tipHtml(q):''}</div>`}</div>
    <div class="mbar"><div class="ctr"><button class="ib" onclick="toggleMap()" title="Question map">▦</button></div>${hint}<div class="row">${right}</div></div>
   </section></div>`;
@@ -374,11 +381,12 @@ function draw(){
   fillVi($('#qc'));prefetch(Q(S.order[S.i+1]));
 }
 function togglePick(i){let p=store.get('pick_'+bank)||[];p=p.includes(i)?p.filter(x=>x!=i):[...p,i];store.set('pick_'+bank,p);draw()}
-function reshufflePicked(){
-  const p=store.get('pick_'+bank)||[];if(!p.length){alert('Chưa có câu nào được chọn.');return}
-  if(Object.keys(S.shown).length&&!confirm('Đảo đề sẽ làm lại từ đầu. Tiếp tục?'))return;
-  let o=shuffle(p);if(o.length>1&&o.join()==S.order.join())o.push(o.shift());
-  S=newSess('practice',o);S.picked=true;draw();scrollTo(0,0)}
+function reshuffle(){
+  const exam=S.mode=='exam';
+  if(!exam&&Object.keys(S.shown).length&&!confirm('Đảo đề sẽ làm lại từ đầu. Tiếp tục?'))return;
+  let o=shuffle(S.order);if(o.length>1&&o.join()==S.order.join())o.push(o.shift());
+  S.order=o;S.i=0;if(!exam){S.resp={};S.shown={};S.tip={}}
+  draw();scrollTo(0,0)}
 /* ---------- mẹo nhớ theo từ khoá ---------- */
 const STOP=new Set('the and for with that this from have has had are was were will would should can could must may might not but its their they them there then than when where which while what who how why into onto over under after before during about each every all any some more most less only also been being does did doing use uses used using want wants needs need team company engineer developer user users claude following best approach most likely appropriate effective one two three new first other same such very still just now yesterday today she his her you your our out too yet because between across without within however currently recently của các một những được trong không khi nào với cho này bạn đang là có và để'.split(' '));
 const words=t=>String(t).match(/[\p{L}\p{N}_][\p{L}\p{N}_\-]*/gu)||[];
@@ -459,6 +467,13 @@ function toggleMap(){S.nomap=!S.nomap;draw()}
 function jump(k){S.i=k;if(narrow())S.nomap=true;draw();scrollTo(0,0)}
 function move(d){const k=S.i+d;if(k<0||k>=S.order.length)return;jump(k)}
 function pick(a,b){const idx=cur(),q=Q(idx);if(revealed(idx))return;S.resp[idx]=b!==undefined?setMatch(q,S.resp[idx],a,b):toggle(q,S.resp[idx],a);draw()}
+function finishBatch(){
+  const n=S.order.length,k=S.order.filter(i=>S.shown[i]).length;
+  if(k<n&&!confirm(`Bạn mới Confirm ${k}/${n} câu. Vẫn đánh dấu đã học xong?`))return;
+  store.set('learned_'+bank,[...new Set([...(store.get('learned_'+bank)||[]),...S.order])]);
+  if(todo().length)startPractice('next');else{alert('Bạn đã học hết đề này.');home()}
+  scrollTo(0,0)}
+const todo=()=>{const d=store.get('learned_'+bank)||[];return DATA[bank].map((q,i)=>i).filter(i=>!d.includes(i))};
 function confirmAns(){const idx=cur(),q=Q(idx);if(S.mode!='practice'||S.shown[idx]||!isAns(q,S.resp[idx]))return;S.shown[idx]=true;
   const ok=correct(q,S.resp[idx]);let w=store.get('wrong_'+bank)||[];w=w.filter(x=>x!=idx);if(!ok)w.push(idx);store.set('wrong_'+bank,w);draw()}
 function next(){
